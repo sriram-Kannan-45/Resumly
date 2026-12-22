@@ -1,0 +1,53 @@
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local AI models (never commit multi-GB weights)
+models/
+*.litertlm
+*.gguf
+*.task
+*.bin
+*.onnx
+*.safetensors
+
+# User data, resumes, exports, databases (PRIVACY: never commit PII!)
+data/
+uploads/
+exports/
+tmp/
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Flutter / Dart / Android / Windows build artifacts
+.dart_tool/
+build/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+*.apk
+*.aab
+*.msix
+
+# IDE & OS
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
