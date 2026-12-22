@@ -1,21 +1,9 @@
-# Python virtual environments & caches
-.venv/
-venv/
-__pycache__/
-*.py[cod]
-*.egg-info/
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-
-# Local AI models (never commit multi-GB weights)
-models/
-*.litertlm
-*.gguf
-*.task
-*.bin
-*.onnx
-*.safetensors
+# Dependencies & builds
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.local
 
 # User data, resumes, exports, databases (PRIVACY: never commit PII!)
 data/
@@ -35,15 +23,12 @@ tmp/
 *.key
 *.pem
 
-# Flutter / Dart / Android / Windows build artifacts
-.dart_tool/
-build/
-.packages
-.flutter-plugins
-.flutter-plugins-dependencies
-*.apk
-*.aab
-*.msix
+# Optional local caches (no local AI models are used)
+models/
+.venv/
+__pycache__/
+*.litertlm
+*.gguf
 
 # IDE & OS
 .vscode/
