@@ -1,20 +1,34 @@
-# Dependencies & builds
+# Node & legacy PWA builds
 node_modules/
 dist/
 dist-ssr/
 coverage/
 *.local
 
-# User data, resumes, exports, databases (PRIVACY: never commit PII!)
-data/
-uploads/
-exports/
-tmp/
+# Python backend
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+services/api/storage/
+/storage/
 *.db
-*.sqlite
-*.sqlite3
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite3
+
+# Flutter / Dart / Android / Windows builds
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+apps/flutter_app/build/
+*.apk
+*.aab
+*.msix
 
 # Secrets & environment
 .env
@@ -23,10 +37,12 @@ tmp/
 *.key
 *.pem
 
-# Optional local caches (no local AI models are used)
-models/
-.venv/
-__pycache__/
+# User data & temp
+/data/
+/uploads/
+/exports/
+/tmp/
+/models/
 *.litertlm
 *.gguf
 

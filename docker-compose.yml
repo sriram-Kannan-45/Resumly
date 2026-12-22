@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: autoapply
+      POSTGRES_USER: autoapply
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-autoapply_dev_only}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U autoapply"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: ./services/api
+    env_file:
+      - ./services/api/.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://autoapply:${POSTGRES_PASSWORD:-autoapply_dev_only}@postgres:5432/autoapply
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    volumes:
+      - resumly_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: ./services/api
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=info"]
+    env_file:
+      - ./services/api/.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://autoapply:${POSTGRES_PASSWORD:-autoapply_dev_only}@postgres:5432/autoapply
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - resumly_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  resumly_storage:

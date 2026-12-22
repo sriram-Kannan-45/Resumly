@@ -1,51 +1,62 @@
-# Resumly (AutoApply AI)
+# AutoApply AI (`Resumly`)
 
-**Bring Your Own Model API (BYOK) — works on any phone, tablet, laptop, or PC.**
+**Full-Stack BYOK AI-Powered Job Discovery, Resume Customization & Application Platform (Windows + Android).**
 
-No local AI model downloads, no GPU requirement, no locked vendor. Plug in **any model API** (OpenAI, Anthropic Claude, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral, Together AI, xAI, Azure OpenAI, or any custom OpenAI-compatible endpoint) and parse, tailor, fact-check, preview, edit, and export ATS-friendly resumes from one responsive Progressive Web App (PWA).
+> **No local AI model.** Users connect their own API key from **OpenAI, Google Gemini, Anthropic Claude, Groq**, or a custom HTTPS OpenAI-compatible endpoint. API keys are **AES-256-GCM envelope-encrypted** on the backend and **never** returned in full or embedded in Flutter.
 
-## All 4 MVP Sprints Complete
+*(The earlier standalone React/TS PWA is safely preserved on the `legacy-pwa` branch.)*
 
-- **Sprint 1 — Foundation & Universal API:**
-  - 11 provider presets + custom OpenAI-compatible URL/headers (`src/core/llm/`).
-  - **Automatic Capability Probe** + **3-Tier Structured JSON Engine** (strict schema → JSON object → `<think>`-stripping balanced extractor + max 2 Zod repair calls).
-  - **Stateless SSRF-Protected CORS Relay** (`server/relay.mjs`, `server/ssrf.mjs`): zero dependencies, zero logs, zero disk writes.
-  - **Privacy & Security:** Default-ON **PII Redaction** (`src/core/privacy/piiRedactor.ts`), WebCrypto **AES-256-GCM + PBKDF2** key vault (`src/core/crypto/vault.ts`) or memory-only mode, one-click wipe.
-  - **Parser, Validator & ATS Engine:** DOCX/PDF/TXT parser with XY-cut multi-column sorter (`src/core/parser/`), 6-layer deterministic Fact Validator (`src/core/validation/`), ATS Analyzer with **25 / 20 / 20 / 20 / 15** weights + transparent disclaimer (`src/core/ats/`).
-- **Sprint 2 — AI Customization Pipeline (`P01`–`P08`):**
-  - Multi-stage tailoring (`src/core/customizer/pipeline.ts`): PII mask → `P03` Match → `P04` Summary → `P05` Bullets → **immutable metadata injection** → 6-layer Fact Check → **max 2 targeted repairs** → **deterministic auto-revert** → `P08` Quality Review → ATS re-evaluation.
-  - Separate `missing_skills` panel with explicit **`+ I have this` (`user_verified`)** confirmation flow.
-  - Instant offline **Deterministic Reorder** mode (0 API tokens).
-- **Sprint 3 — Templates, Export, Round-Trip Check & Lazy OCR:**
-  - 4 single-column ATS-safe templates (`src/core/templates/catalog.ts`): *Modern Clean Sans*, *Classic Executive*, *Technical Compact*, *Academic & Entry*.
-  - Client-side **`.docx`** (`docx`) and **`.pdf`** (`pdf-lib` with WinAnsi symbol sanitizer + multi-page flow) exporters (`src/core/export/`).
-  - Independent **Round-Trip ATS Parse Check** (`roundTripCheck.ts`) confirming token preservation & zero layout tables/text boxes.
-  - Lazy-loaded local browser OCR (`tesseract.js`) for scanned PDFs (`ocrFallback.ts`).
-- **Sprint 4 — History, Live Diff/Editor & Responsive PWA:**
-  - Dexie v2 local version history (`generatedResumes`) keeping master resume untouched across job applications.
-  - Preview / **Side-by-Side Diff vs Master** / **Inline Editor** with live Fact + ATS re-validation.
-  - Mobile bottom-nav + desktop sidebar responsive layout.
+## Repository Structure
+
+```text
+apps/flutter_app/     # Flutter Material 3 (Light Emerald #10B981) — Windows & Android
+                      # Riverpod + Dio + flutter_secure_storage + 12 modular screens
+services/api/         # Python FastAPI + Pydantic v2 + SQLAlchemy 2.x + Alembic (22+1 tables)
+                      # PostgreSQL (prod) / SQLite (dev+tests) + Redis/Celery + ReportLab/python-docx
+docker-compose.yml    # Postgres 16 + Redis 7 + FastAPI + Celery worker
+```
+
+## Key Guarantees
+
+- **Mandatory AI Configuration Gate:** AI resume generation, matching, and application preparation return `HTTP 412 AI_CONFIG_REQUIRED` until a provider API key is saved and confirmed live via `/api/v1/ai/validate`.
+- **Zero-Hallucination Fact Validation:** Immutable candidate fields injected verbatim from DB records; 6-layer deterministic validator flags/blocks invented skills, metrics, dates, or missing citations and auto-reverts unsupported summaries.
+- **Honest Job Portal Adapters:**
+  - **Official Public Read APIs:** Greenhouse, Lever, Ashby (+ Manual Company Career Page JD).
+  - **Partner-Gated / Guided Handoff:** LinkedIn, Indeed.
+  - **Manual Handoff Only (no scraping, no passwords stored):** Naukri, Internshala, Unstop, Foundit, Cutshort, Wellfound.
+- **Explicit User Approval Gate:** Zero submissions without `approved` status (`HTTP 409 APPROVAL_REQUIRED`) and DB-enforced duplicate prevention (`idempotency_key` + `UNIQUE(user_id, job_id)`).
+- **Transparent ATS Estimate:** Internal compatibility rubric (25% Keyword, 20% Structure, 20% Skills, 20% Readability, 15% Completeness) — explicitly labeled as an estimate, not a guaranteed vendor score.
 
 ## Quick Start
 
+### 1. Backend API (`services/api/`)
 ```bash
-npm install
-
-# Terminal 1: Start stateless CORS relay (needed for CORS-blocked APIs like Anthropic or custom endpoints)
-npm run dev:relay
-
-# Terminal 2: Start PWA (accessible on PC and LAN mobile devices)
-npm run dev
+cd services/api
+cp .env.example .env          # Set strong random JWT_SECRET_KEY & MASTER_ENCRYPTION_KEY
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt
+.venv/Scripts/alembic upgrade head
+.venv/Scripts/uvicorn app.main:app --reload --port 8000
+```
+Or via Docker Compose:
+```bash
+docker compose up --build
 ```
 
-## Verification Commands
-
+### 2. Backend Tests
 ```bash
-npm run typecheck   # Strict TypeScript check
-npm test            # Full Vitest suite (11 files)
-npm run build       # Production PWA build
+cd services/api
+.venv/Scripts/python -m pytest -v
 ```
 
-## Docs
-
-- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — Architecture, security model, and sprint summary.
+### 3. Flutter Frontend (`apps/flutter_app/`)
+```bash
+cd apps/flutter_app
+flutter pub get
+flutter analyze
+flutter test
+# Windows desktop:
+flutter run -d windows --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1
+# Android emulator:
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
+```
