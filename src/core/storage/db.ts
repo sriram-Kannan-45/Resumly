@@ -4,6 +4,8 @@ import type { ApiProfile } from '../llm/types';
 import type {
   ATSCompatibilityReport,
   CandidateProfile,
+  CustomizedResume,
+  FactValidationReport,
   JobDescriptionProfile,
 } from '../schemas';
 
@@ -28,6 +30,22 @@ export interface StoredAtsReport {
   createdAt: string;
 }
 
+export interface StoredGeneratedResume {
+  id: string;
+  profileId: string;
+  jdId: string;
+  jobTitle: string;
+  templateId: string;
+  mode: 'ai' | 'deterministic';
+  customized: CustomizedResume;
+  factReport: FactValidationReport;
+  atsReport: ATSCompatibilityReport;
+  qualityNotes: string[];
+  revertedPaths: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AppSettingsRecord {
   key: 'preferences';
   piiRedactionEnabled: boolean;
@@ -42,6 +60,7 @@ export class ResumlyDatabase extends Dexie {
   candidateProfiles!: Table<CandidateProfile, string>;
   jobDescriptions!: Table<StoredJobDescription, string>;
   atsReports!: Table<StoredAtsReport, string>;
+  generatedResumes!: Table<StoredGeneratedResume, string>;
   settings!: Table<AppSettingsRecord, string>;
 
   constructor(name = 'resumly_local_db') {
@@ -52,6 +71,15 @@ export class ResumlyDatabase extends Dexie {
       candidateProfiles: 'profile_id, updated_at',
       jobDescriptions: 'jd_id, createdAt',
       atsReports: 'id, profileId, jdId, createdAt',
+      settings: 'key',
+    });
+    this.version(2).stores({
+      apiProfiles: 'id, presetId, isDefault, updatedAt',
+      encryptedKeys: 'profileId, updatedAt',
+      candidateProfiles: 'profile_id, updated_at',
+      jobDescriptions: 'jd_id, createdAt',
+      atsReports: 'id, profileId, jdId, createdAt',
+      generatedResumes: 'id, profileId, jdId, updatedAt',
       settings: 'key',
     });
   }
@@ -68,6 +96,7 @@ export async function purgeAllLocalData(database: ResumlyDatabase = db): Promise
       database.candidateProfiles,
       database.jobDescriptions,
       database.atsReports,
+      database.generatedResumes,
       database.settings,
     ],
     async () => {
@@ -77,6 +106,7 @@ export async function purgeAllLocalData(database: ResumlyDatabase = db): Promise
         database.candidateProfiles.clear(),
         database.jobDescriptions.clear(),
         database.atsReports.clear(),
+        database.generatedResumes.clear(),
         database.settings.clear(),
       ]);
     }

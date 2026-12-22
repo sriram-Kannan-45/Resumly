@@ -1,6 +1,7 @@
 import type {
   ATSCompatibilityReport,
   CandidateProfile,
+  CustomizedResume,
   JobDescriptionProfile,
 } from '../schemas';
 
@@ -310,4 +311,85 @@ export function evaluateAtsCompatibility(
     missing_keywords: missingKeywords,
     recommendations,
   };
+}
+
+/**
+ * Evaluates ATS compatibility against the actual tailored/edited CustomizedResume
+ * (reflecting reordered skills, edited summary, and rewritten bullets).
+ */
+export function evaluateAtsForCustomized(
+  baseProfile: CandidateProfile,
+  customized: CustomizedResume,
+  jd: JobDescriptionProfile
+): ATSCompatibilityReport {
+  const flatText = [
+    baseProfile.contact.full_name,
+    baseProfile.contact.email ?? '',
+    baseProfile.contact.phone ?? '',
+    customized.summary.text,
+    customized.skills_ordered.map((s) => s.name).join(', '),
+    ...customized.experience.flatMap((e) => [
+      e.company,
+      e.title,
+      `${e.start_date_raw ?? ''} ${e.end_date_raw ?? ''}`,
+      ...e.bullets.map((b) => b.text),
+    ]),
+    ...customized.projects.flatMap((p) => [p.name, ...p.bullets.map((b) => b.text)]),
+    ...customized.education.map((ed) => `${ed.institution} ${ed.degree} ${ed.end_date_raw ?? ''}`),
+    ...customized.certifications.map((c) => c.name),
+  ].join('\n');
+
+  const syntheticProfile: CandidateProfile = {
+    ...baseProfile,
+    raw_text: flatText,
+    summary: customized.summary.text.trim()
+      ? { fact_id: 'sum_tailored', raw_text: customized.summary.text, provenance: 'original_resume' }
+      : null,
+    skills: customized.skills_ordered.map((s) => ({
+      fact_id: s.source_fact_id,
+      name: s.name,
+      category: null,
+      provenance: 'original_resume',
+      source_span: '',
+    })),
+    experience: customized.experience.map((e) => ({
+      fact_id: e.source_fact_id,
+      company: e.company,
+      title: e.title,
+      location: e.location,
+      start_date_raw: e.start_date_raw,
+      end_date_raw: e.end_date_raw,
+      is_current: /present|current/i.test(e.end_date_raw ?? ''),
+      provenance: 'original_resume',
+      bullets: e.bullets.map((b, idx) => ({
+        fact_id: b.source_fact_ids[0] ?? `${e.source_fact_id}_b${idx}`,
+        raw_text: b.text,
+        extracted_metrics: [],
+        provenance: 'original_resume',
+        source_span: '',
+      })),
+    })),
+    projects: customized.projects.map((p) => ({
+      fact_id: p.source_fact_id,
+      name: p.name,
+      date_raw: p.date_raw,
+      url: null,
+      technologies: p.technologies,
+      provenance: 'original_resume',
+      bullets: p.bullets.map((b, idx) => ({
+        fact_id: b.source_fact_ids[0] ?? `${p.source_fact_id}_b${idx}`,
+        raw_text: b.text,
+        extracted_metrics: [],
+        provenance: 'original_resume',
+        source_span: '',
+      })),
+    })),
+    education: customized.education,
+    certifications: customized.certifications,
+    // Generated templates are single-column linear layouts (no floating boxes/tables).
+    extraction_warnings: [],
+    extraction_confidence: Math.max(baseProfile.extraction_confidence, 0.96),
+  };
+
+  return evaluateAtsCompatibility(syntheticProfile, jd);
 }

@@ -64,9 +64,13 @@ Additional automatic compatibility handling:
 - Never logs prompts, responses, candidate info, or API keys. Never writes to disk.
 - For self-hosted local network testing against a user's own local HTTP server, operators can opt in explicitly via `ALLOW_PRIVATE_TARGETS=true`.
 
-## 6. Roadmap
+## 6. MVP Sprint Status (All 4 Complete)
 
-- **Sprint 1 (Current):** PWA shell, Universal BYOK API Adapter + Capability Probe, stateless SSRF relay, WebCrypto key vault, IndexedDB storage, PII Redactor, DOCX/PDF/TXT parser with XY-cut column sorting, 6-layer deterministic Fact Validator, ATS Analyzer (25/20/20/20/15), and automated test suite.
-- **Sprint 2:** Full AI Resume Customization pipeline (`P03`–`P08`) with immutable metadata injection, repair/auto-revert loop, `missing_skills` → `user_verified` workflow, and side-by-side diff editor.
-- **Sprint 3:** ATS-safe templates + client-side DOCX (`docx`) & PDF (`pdfmake`/`pdf-lib`) export + independent round-trip parse verification + lazy WASM OCR (`tesseract.js`) for scanned PDFs.
-- **Sprint 4:** Resume history versioning, mobile/desktop polish, Playwright E2E responsive tests, optional Capacitor (Android/iOS) or Tauri (Windows/macOS) wrappers.
+- **Sprint 1 (Done):** PWA shell, Universal BYOK API Adapter + Capability Probe, stateless SSRF relay, WebCrypto key vault, IndexedDB storage, PII Redactor, DOCX/PDF/TXT parser with XY-cut column sorting, 6-layer deterministic Fact Validator, ATS Analyzer (25/20/20/20/15).
+- **Sprint 2 (Done):** Multi-stage AI Resume Customization pipeline (`P01`–`P08`) with immutable metadata injection, max-2 repair + deterministic auto-revert loop, `missing_skills` → `user_verified` workflow, deterministic reorder fallback, Dexie v2 version history.
+- **Sprint 3 (Done):** 4 ATS-safe single-column templates, client-side DOCX (`docx`) & PDF (`pdf-lib` + WinAnsi sanitizer) exporters, independent round-trip parse verification, and lazy-loaded WASM OCR (`tesseract.js`).
+- **Sprint 4 (Done):** Version History view, Preview / Diff vs Master / Live-Revalidated Inline Editor, editable candidate profile & skills, responsive mobile/desktop navigation, and comprehensive automated test suite.
+
+### Post-MVP Extensions (Optional Sprint 5+)
+- Job discovery, matching, recommendation, approval-gated form preparation, and application tracking (permitted APIs only — no CAPTCHA/OTP bypass).
+- Playwright browser E2E suite and optional native store wrappers (Capacitor Android/iOS or Tauri Windows/macOS).

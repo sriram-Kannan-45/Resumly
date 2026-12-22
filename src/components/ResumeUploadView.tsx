@@ -1,25 +1,56 @@
 import { useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileText, Loader2, UploadCloud } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileText, Loader2, Plus, ScanText, UploadCloud } from 'lucide-react';
+import { runLocalOcrOnPdfFile } from '../core/parser/ocrFallback';
 import { buildCandidateProfileFromText, parseResumeFile } from '../core/parser/resumeParser';
 import { useAppStore } from '../store/useAppStore';
 
 export function ResumeUploadView() {
-  const { candidateProfile, setCandidateProfile } = useAppStore();
+  const { candidateProfile, setCandidateProfile, addVerifiedSkill, updateCandidateContact } =
+    useAppStore();
   const fileRef = useRef<HTMLInputElement>(null);
   const [parsing, setParsing] = useState(false);
+  const [ocrStatus, setOcrStatus] = useState<string | null>(null);
+  const [lastPdfFile, setLastPdfFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pasteMode, setPasteMode] = useState(false);
   const [pastedText, setPastedText] = useState('');
+  const [newSkill, setNewSkill] = useState('');
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
     setError(null);
+    setOcrStatus(null);
     setParsing(true);
+    setLastPdfFile(file.name.toLowerCase().endsWith('.pdf') ? file : null);
     try {
       const { profile } = await parseResumeFile(file);
       await setCandidateProfile(profile);
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  const handleRunOcr = async () => {
+    if (!lastPdfFile) return;
+    setError(null);
+    setParsing(true);
+    try {
+      const text = await runLocalOcrOnPdfFile(lastPdfFile, (pct, status) => {
+        setOcrStatus(`${status} (${pct}%)`);
+      });
+      const profile = buildCandidateProfileFromText({
+        rawText: text,
+        fileName: lastPdfFile.name,
+        fileType: 'pdf',
+        extraWarnings: ['Extracted via local browser OCR — please review names, dates, and numbers carefully.'],
+      });
+      await setCandidateProfile(profile);
+      setOcrStatus(null);
+    } catch (err) {
+      setError(`OCR failed: ${(err as Error).message}`);
+      setOcrStatus(null);
     } finally {
       setParsing(false);
     }
@@ -36,6 +67,16 @@ export function ResumeUploadView() {
     setPasteMode(false);
     setPastedText('');
   };
+
+  const handleAddSkill = async () => {
+    if (!newSkill.trim()) return;
+    await addVerifiedSkill(newSkill.trim());
+    setNewSkill('');
+  };
+
+  const needsOcr =
+    Boolean(lastPdfFile) &&
+    Boolean(candidateProfile?.extraction_warnings.some((w) => w.startsWith('OCR_REQUIRED')));
 
   return (
     <div className="space-y-6">
@@ -81,15 +122,21 @@ export function ResumeUploadView() {
               className="hidden"
               onChange={(e) => void handleFile(e.target.files?.[0])}
             />
-            {parsing ? (
-              <Loader2 className="h-9 w-9 animate-spin text-indigo-400" />
-            ) : (
-              <UploadCloud className="h-9 w-9 text-indigo-400" />
-            )}
+            {parsing ? <Loader2 className="h-9 w-9 animate-spin text-indigo-400" /> : <UploadCloud className="h-9 w-9 text-indigo-400" />}
             <p className="mt-3 text-sm font-medium text-white">
-              {parsing ? 'Parsing document locally...' : 'Tap or drop PDF / DOCX / TXT here'}
+              {ocrStatus ?? (parsing ? 'Parsing document locally...' : 'Tap or drop PDF / DOCX / TXT here')}
             </p>
-            <p className="mt-1 text-xs text-slate-500">Max 15 MB · Zip-bomb & XXE hardened · Multi-column XY-cut sorter</p>
+            <p className="mt-1 text-xs text-slate-500">Max 15 MB · Zip-bomb &amp; XXE hardened · Multi-column XY-cut sorter</p>
+          </div>
+        )}
+
+        {needsOcr && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs text-indigo-200">
+            <span>Scanned/image-only PDF detected. Run lazy-loaded local browser OCR?</span>
+            <button className="btn-primary py-1.5 text-xs" disabled={parsing} onClick={() => void handleRunOcr()}>
+              <ScanText className="h-3.5 w-3.5" />
+              Run Local OCR
+            </button>
           </div>
         )}
 
@@ -135,30 +182,68 @@ export function ResumeUploadView() {
           )}
 
           <div className="grid gap-3 md:grid-cols-3">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="text-xs text-slate-400">Name</div>
-              <div className="mt-1 text-sm font-medium text-white">{candidateProfile.contact.full_name || 'Not detected'}</div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Full Name</label>
+              <input
+                className="input-field py-1.5 text-xs"
+                value={candidateProfile.contact.full_name}
+                onChange={(e) => void updateCandidateContact({ full_name: e.target.value })}
+              />
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="text-xs text-slate-400">Email</div>
-              <div className="mt-1 truncate text-sm font-medium text-white">{candidateProfile.contact.email || 'Not detected'}</div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Email</label>
+              <input
+                className="input-field py-1.5 text-xs"
+                value={candidateProfile.contact.email ?? ''}
+                onChange={(e) => void updateCandidateContact({ email: e.target.value || null })}
+              />
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="text-xs text-slate-400">Phone</div>
-              <div className="mt-1 text-sm font-medium text-white">{candidateProfile.contact.phone || 'Not detected'}</div>
+            <div>
+              <label className="mb-1 block text-xs text-slate-400">Phone</label>
+              <input
+                className="input-field py-1.5 text-xs"
+                value={candidateProfile.contact.phone ?? ''}
+                onChange={(e) => void updateCandidateContact({ phone: e.target.value || null })}
+              />
             </div>
           </div>
 
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Skills ({candidateProfile.skills.length})
-            </h4>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                Skills ({candidateProfile.skills.length})
+              </h4>
+              <div className="flex gap-2">
+                <input
+                  className="input-field w-44 py-1 text-xs"
+                  placeholder="Add verified skill..."
+                  value={newSkill}
+                  onChange={(e) => setNewSkill(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleAddSkill();
+                    }
+                  }}
+                />
+                <button className="btn-secondary py-1 text-xs" onClick={() => void handleAddSkill()}>
+                  <Plus className="h-3.5 w-3.5" /> Add
+                </button>
+              </div>
+            </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {candidateProfile.skills.length === 0 ? (
                 <span className="text-xs text-slate-500">No dedicated skills section parsed.</span>
               ) : (
                 candidateProfile.skills.map((s) => (
-                  <span key={s.fact_id} className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200">
+                  <span
+                    key={s.fact_id}
+                    className={`rounded-full border px-2.5 py-1 text-xs ${
+                      s.provenance === 'user_verified'
+                        ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-200'
+                        : 'border-slate-700 bg-slate-900 text-slate-200'
+                    }`}
+                  >
                     {s.name}
                   </span>
                 ))

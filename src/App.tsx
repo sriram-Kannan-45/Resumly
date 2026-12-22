@@ -1,17 +1,33 @@
 import { useEffect } from 'react';
-import { Briefcase, FileText, PlugZap, ShieldCheck } from 'lucide-react';
+import {
+  Briefcase,
+  FileDown,
+  FileText,
+  History,
+  PlugZap,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import { ApiSettingsView } from './components/ApiSettingsView';
+import { HistoryView } from './components/HistoryView';
 import { JobAnalysisView } from './components/JobAnalysisView';
+import { PreviewEditExportView } from './components/PreviewEditExportView';
 import { PrivacyVaultView } from './components/PrivacyVaultView';
 import { ResumeUploadView } from './components/ResumeUploadView';
+import { TailorView } from './components/TailorView';
 import { useAppStore, type ActiveTab } from './store/useAppStore';
 
-const NAV_ITEMS: { id: ActiveTab; label: string; icon: typeof PlugZap }[] = [
-  { id: 'api', label: 'Model API', icon: PlugZap },
-  { id: 'resume', label: 'Resume', icon: FileText },
-  { id: 'jd', label: 'JD & ATS', icon: Briefcase },
-  { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
+const NAV_ITEMS: { id: ActiveTab; label: string; shortLabel: string; icon: typeof PlugZap }[] = [
+  { id: 'api', label: 'Model API', shortLabel: 'API', icon: PlugZap },
+  { id: 'resume', label: 'Resume', shortLabel: 'Resume', icon: FileText },
+  { id: 'jd', label: 'JD & ATS', shortLabel: 'JD', icon: Briefcase },
+  { id: 'tailor', label: 'Tailor', shortLabel: 'Tailor', icon: Sparkles },
+  { id: 'export', label: 'Preview & Export', shortLabel: 'Export', icon: FileDown },
+  { id: 'history', label: 'History', shortLabel: 'History', icon: History },
+  { id: 'privacy', label: 'Privacy', shortLabel: 'Privacy', icon: ShieldCheck },
 ];
+
+const MOBILE_NAV = NAV_ITEMS.filter((n) => n.id !== 'privacy');
 
 export default function App() {
   const {
@@ -62,11 +78,14 @@ export default function App() {
         </nav>
 
         <div className="mt-auto space-y-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-xs">
-          <div className="font-medium text-slate-200">
+          <div className="truncate font-medium text-slate-200">
             {activeApi ? activeApi.modelId : 'No API Connected'}
           </div>
           <div className="text-slate-400">
-            PII Masking: <span className={piiRedactionEnabled ? 'text-emerald-300' : 'text-amber-300'}>{piiRedactionEnabled ? 'ON' : 'OFF'}</span>
+            PII Masking:{' '}
+            <span className={piiRedactionEnabled ? 'text-emerald-300' : 'text-amber-300'}>
+              {piiRedactionEnabled ? 'ON' : 'OFF'}
+            </span>
           </div>
           <div className="text-[11px] text-slate-500">Zero local model · Any device</div>
         </div>
@@ -83,9 +102,20 @@ export default function App() {
             {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
           </div>
           <div className="flex items-center gap-2 text-xs">
-            <span className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300">
+            <span className="max-w-[160px] truncate rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-slate-300">
               {activeApi ? activeApi.label : 'API Setup Needed'}
             </span>
+            <button
+              aria-label="Privacy settings"
+              onClick={() => setActiveTab('privacy')}
+              className={`rounded-full border p-1.5 md:hidden ${
+                activeTab === 'privacy'
+                  ? 'border-indigo-500 bg-indigo-500/20 text-indigo-300'
+                  : 'border-slate-700 bg-slate-900 text-slate-300'
+              }`}
+            >
+              <ShieldCheck className="h-4 w-4" />
+            </button>
           </div>
         </header>
 
@@ -93,24 +123,27 @@ export default function App() {
           {activeTab === 'api' && <ApiSettingsView />}
           {activeTab === 'resume' && <ResumeUploadView />}
           {activeTab === 'jd' && <JobAnalysisView />}
+          {activeTab === 'tailor' && <TailorView />}
+          {activeTab === 'export' && <PreviewEditExportView />}
+          {activeTab === 'history' && <HistoryView />}
           {activeTab === 'privacy' && <PrivacyVaultView />}
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-slate-800 bg-slate-950/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+      {/* Mobile Bottom Navigation (6 primary items) */}
+      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 border-t border-slate-800 bg-slate-950/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        {MOBILE_NAV.map(({ id, shortLabel, icon: Icon }) => {
           const active = activeTab === id;
           return (
             <button
               key={id}
               onClick={() => setActiveTab(id)}
-              className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${
+              className={`flex flex-col items-center gap-1 py-2 text-[10px] font-medium ${
                 active ? 'text-indigo-400' : 'text-slate-400'
               }`}
             >
-              <Icon className="h-5 w-5" />
-              {label}
+              <Icon className="h-4 w-4" />
+              {shortLabel}
             </button>
           );
         })}

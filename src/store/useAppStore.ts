@@ -1,25 +1,28 @@
 import { create } from 'zustand';
 import { decryptSecret, encryptSecret } from '../core/crypto/vault';
+import { addUserVerifiedSkill } from '../core/customizer/pipeline';
 import type { ApiProfile, ModelCapabilities } from '../core/llm/types';
 import type {
   ATSCompatibilityReport,
   CandidateProfile,
   JobDescriptionProfile,
 } from '../core/schemas';
-import { db, purgeAllLocalData } from '../core/storage/db';
+import { db, purgeAllLocalData, type StoredGeneratedResume } from '../core/storage/db';
 
-export type ActiveTab = 'api' | 'resume' | 'jd' | 'privacy';
+export type ActiveTab = 'api' | 'resume' | 'jd' | 'tailor' | 'export' | 'history' | 'privacy';
 
 interface AppState {
   activeTab: ActiveTab;
   hydrated: boolean;
   apiProfiles: ApiProfile[];
   activeApiProfileId: string | null;
-  sessionKeys: Record<string, string>; // Memory-only plaintext API keys
+  sessionKeys: Record<string, string>;
   candidateProfile: CandidateProfile | null;
   jdRawText: string;
   jdProfile: JobDescriptionProfile | null;
   atsReport: ATSCompatibilityReport | null;
+  generatedResumes: StoredGeneratedResume[];
+  activeGeneratedId: string | null;
   piiRedactionEnabled: boolean;
   keyStorageMode: 'session' | 'vault';
   defaultRelayUrl: string;
@@ -34,9 +37,14 @@ interface AppState {
   deleteApiProfile: (profileId: string) => Promise<void>;
   setActiveApiProfile: (profileId: string) => Promise<void>;
   setCandidateProfile: (profile: CandidateProfile | null) => Promise<void>;
+  addVerifiedSkill: (skillName: string) => Promise<void>;
+  updateCandidateContact: (patch: Partial<CandidateProfile['contact']>) => Promise<void>;
   setJdRawText: (text: string) => void;
   setJdAnalysis: (rawText: string, jd: JobDescriptionProfile, ats: ATSCompatibilityReport | null) => Promise<void>;
-  setAtsReport: (report: ATSCompatibilityReport | null) => void;
+  saveGeneratedResume: (entry: StoredGeneratedResume) => Promise<void>;
+  updateGeneratedResume: (entry: StoredGeneratedResume) => Promise<void>;
+  deleteGeneratedResume: (id: string) => Promise<void>;
+  setActiveGeneratedId: (id: string | null) => void;
   updatePreferences: (prefs: {
     piiRedactionEnabled?: boolean;
     keyStorageMode?: 'session' | 'vault';
@@ -55,6 +63,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   jdRawText: '',
   jdProfile: null,
   atsReport: null,
+  generatedResumes: [],
+  activeGeneratedId: null,
   piiRedactionEnabled: true,
   keyStorageMode: 'session',
   defaultRelayUrl: '/v1/relay/chat',
@@ -65,11 +75,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   hydrate: async () => {
     try {
-      const [profiles, candidates, jds, reports, prefs] = await Promise.all([
+      const [profiles, candidates, jds, reports, generated, prefs] = await Promise.all([
         db.apiProfiles.orderBy('updatedAt').reverse().toArray(),
         db.candidateProfiles.orderBy('updated_at').reverse().toArray(),
         db.jobDescriptions.orderBy('createdAt').reverse().toArray(),
         db.atsReports.orderBy('createdAt').reverse().toArray(),
+        db.generatedResumes.orderBy('updatedAt').reverse().toArray(),
         db.settings.get('preferences'),
       ]);
 
@@ -82,6 +93,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         jdRawText: jds[0]?.rawText ?? '',
         jdProfile: jds[0]?.profile ?? null,
         atsReport: reports[0]?.report ?? null,
+        generatedResumes: generated,
+        activeGeneratedId: generated[0]?.id ?? null,
         piiRedactionEnabled: prefs?.piiRedactionEnabled ?? true,
         keyStorageMode: prefs?.keyStorageMode ?? 'session',
         defaultRelayUrl: prefs?.defaultRelayUrl ?? '/v1/relay/chat',
@@ -175,6 +188,26 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ candidateProfile: profile });
   },
 
+  addVerifiedSkill: async (skillName) => {
+    const cur = get().candidateProfile;
+    if (!cur) return;
+    const updated = addUserVerifiedSkill(cur, skillName);
+    await db.candidateProfiles.put(updated);
+    set({ candidateProfile: updated });
+  },
+
+  updateCandidateContact: async (patch) => {
+    const cur = get().candidateProfile;
+    if (!cur) return;
+    const updated: CandidateProfile = {
+      ...cur,
+      contact: { ...cur.contact, ...patch },
+      updated_at: new Date().toISOString(),
+    };
+    await db.candidateProfiles.put(updated);
+    set({ candidateProfile: updated });
+  },
+
   setJdRawText: (text) => set({ jdRawText: text }),
 
   setJdAnalysis: async (rawText, jd, ats) => {
@@ -197,7 +230,29 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ jdRawText: rawText, jdProfile: jd, atsReport: ats });
   },
 
-  setAtsReport: (report) => set({ atsReport: report }),
+  saveGeneratedResume: async (entry) => {
+    await db.generatedResumes.put(entry);
+    const list = await db.generatedResumes.orderBy('updatedAt').reverse().toArray();
+    set({ generatedResumes: list, activeGeneratedId: entry.id });
+  },
+
+  updateGeneratedResume: async (entry) => {
+    const updated = { ...entry, updatedAt: new Date().toISOString() };
+    await db.generatedResumes.put(updated);
+    const list = await db.generatedResumes.orderBy('updatedAt').reverse().toArray();
+    set({ generatedResumes: list });
+  },
+
+  deleteGeneratedResume: async (id) => {
+    await db.generatedResumes.delete(id);
+    const list = await db.generatedResumes.orderBy('updatedAt').reverse().toArray();
+    set((s) => ({
+      generatedResumes: list,
+      activeGeneratedId: s.activeGeneratedId === id ? (list[0]?.id ?? null) : s.activeGeneratedId,
+    }));
+  },
+
+  setActiveGeneratedId: (id) => set({ activeGeneratedId: id }),
 
   updatePreferences: async (prefs) => {
     const cur = get();
@@ -226,6 +281,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       jdRawText: '',
       jdProfile: null,
       atsReport: null,
+      generatedResumes: [],
+      activeGeneratedId: null,
       piiRedactionEnabled: true,
       keyStorageMode: 'session',
       defaultRelayUrl: '/v1/relay/chat',
