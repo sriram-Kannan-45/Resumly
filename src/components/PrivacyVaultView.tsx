@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { ShieldCheck, Trash2 } from 'lucide-react';
+import { ArrowRight, Database, KeyRound, Laptop, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 
 export function PrivacyVaultView() {
   const {
     apiProfiles,
     candidateProfile,
+    generatedResumes,
     piiRedactionEnabled,
     keyStorageMode,
     updatePreferences,
@@ -22,68 +23,121 @@ export function PrivacyVaultView() {
 
   return (
     <div className="space-y-6">
-      <section className="card space-y-4 p-5 md:p-6">
-        <div className="flex items-start gap-3">
-          <ShieldCheck className="mt-0.5 h-6 w-6 shrink-0 text-emerald-400" />
+      <section className="card space-y-6 p-6 md:p-7">
+        <div className="flex items-start gap-3.5">
+          <span className="pill-emerald flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">
+            <ShieldCheck className="h-5 w-5" />
+          </span>
           <div>
-            <h2 className="text-lg font-semibold text-white">Privacy & Local Data Controls</h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Resumly has <strong>no central database, no accounts, and no telemetry</strong>. Resume text leaves this device <strong>only</strong> when you explicitly invoke your configured model API endpoint.
+            <h2 className="font-display text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
+              Privacy &amp; Security Center
+            </h2>
+            <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
+              Zero accounts, zero telemetry, zero central database. Resume text leaves this device <strong>only</strong> when you call your chosen model API.
             </p>
           </div>
         </div>
 
-        <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-          <div>
-            <div className="text-sm font-medium text-white">PII Redaction Before API Calls</div>
-            <div className="text-xs text-slate-400">
-              Replaces your name, email, phone, and profile URLs with tokens locally before sending to your model API.
-            </div>
-          </div>
-          <input
-            type="checkbox"
-            className="h-5 w-5 accent-indigo-500"
-            checked={piiRedactionEnabled}
-            onChange={(e) => void updatePreferences({ piiRedactionEnabled: e.target.checked })}
-          />
-        </label>
+        {/* Visual Data Flow Strip */}
+        <div className="card-subtle grid items-center gap-3 p-4 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
+          {[
+            ['Your Device', 'Parsed locally in browser', Laptop],
+            ['PII Redactor', piiRedactionEnabled ? 'Tokens masked' : 'Bypassed', ShieldCheck],
+            ['Your Model API', 'Zero third-party storage', KeyRound],
+          ].map(([title, sub, Icon], idx) => {
+            const C = Icon as typeof Laptop;
+            return (
+              <div key={title as string} className="contents">
+                {idx > 0 && (
+                  <ArrowRight className="mx-auto hidden h-4 w-4 sm:block" style={{ color: 'var(--text-muted)' }} />
+                )}
+                <div className="flex items-center gap-3 rounded-xl border p-3" style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}>
+                  <C className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
+                  <div>
+                    <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>{title as string}</div>
+                    <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{sub as string}</div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
 
-        <div className="grid gap-3 md:grid-cols-2">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-sm">
-            <div className="text-xs text-slate-400">Key Storage Mode</div>
-            <div className="mt-1 font-medium text-white">
-              {keyStorageMode === 'session' ? 'Memory-Only (wiped on tab close)' : 'Encrypted AES-256-GCM Vault (IndexedDB)'}
+        {/* Tactile Switch */}
+        <div className="card-subtle flex items-center justify-between gap-4 p-4">
+          <div>
+            <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Mask Personal Identifiers Before API Calls
+            </div>
+            <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+              Replaces name, email, phone, and profile URLs with tokens locally and restores them on return.
             </div>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-sm">
-            <div className="text-xs text-slate-400">Stored Locally</div>
-            <div className="mt-1 font-medium text-white">
-              {apiProfiles.length} API profile(s) · {candidateProfile ? '1 parsed resume' : 'No resume'}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={piiRedactionEnabled}
+            data-on={piiRedactionEnabled}
+            className="toggle-track"
+            onClick={() => void updatePreferences({ piiRedactionEnabled: !piiRedactionEnabled })}
+          >
+            <span className="toggle-thumb" />
+          </button>
+        </div>
+
+        {/* Stats Tiles */}
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="card-subtle p-4">
+            <div className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <KeyRound className="h-3.5 w-3.5" /> Key Storage
+            </div>
+            <div className="mt-1.5 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              {keyStorageMode === 'session' ? 'Memory-Only' : 'AES-256-GCM Vault'}
+            </div>
+          </div>
+          <div className="card-subtle p-4">
+            <div className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <Database className="h-3.5 w-3.5" /> API Profiles
+            </div>
+            <div className="font-display mt-1.5 text-lg font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>
+              {apiProfiles.length}
+            </div>
+          </div>
+          <div className="card-subtle p-4">
+            <div className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <Database className="h-3.5 w-3.5" /> Saved Drafts
+            </div>
+            <div className="font-display mt-1.5 text-lg font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>
+              {generatedResumes.length} · {candidateProfile ? '1 master' : '0 master'}
             </div>
           </div>
         </div>
       </section>
 
-      <section className="card space-y-4 border-rose-500/30 p-5 md:p-6">
-        <h3 className="text-base font-semibold text-rose-200">Delete All Local Data & Keys</h3>
-        <p className="text-sm text-slate-400">
-          Clears all saved API profiles, encrypted keys, uploaded resume data, parsed facts, job descriptions, and ATS reports from this browser.
+      {/* Danger Zone */}
+      <section className="card space-y-4 p-6 md:p-7" style={{ borderColor: 'var(--rose-border)' }}>
+        <h3 className="font-display text-base font-bold" style={{ color: 'var(--rose-text)' }}>
+          Permanent Local Wipe
+        </h3>
+        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+          Deletes all API profiles, encrypted keys, master resume data, job descriptions, ATS reports, and saved tailored versions from this browser.
         </p>
         {!confirming ? (
           <button
-            className="btn-secondary border-rose-500/40 text-rose-200 hover:bg-rose-500/20"
+            className="btn-danger"
             onClick={() => {
               setPurged(false);
               setConfirming(true);
             }}
           >
             <Trash2 className="h-4 w-4" />
-            Delete All Data
+            Delete All Local Data &amp; Keys
           </button>
         ) : (
           <div className="flex flex-wrap items-center gap-3">
             <button
-              className="btn-primary bg-rose-600 hover:bg-rose-500"
+              className="btn-primary"
+              style={{ background: '#e11d48', boxShadow: 'none' }}
               onClick={() => void handlePurge()}
             >
               Confirm Permanent Wipe
@@ -93,7 +147,7 @@ export function PrivacyVaultView() {
             </button>
           </div>
         )}
-        {purged && <p className="text-sm text-emerald-300">All local data and session keys have been cleared.</p>}
+        {purged && <p className="text-sm font-medium" style={{ color: 'var(--emerald-text)' }}>All local data and session keys have been cleared.</p>}
       </section>
     </div>
   );

@@ -17,6 +17,17 @@ import {
 } from '../core/customizer/pipeline';
 import type { StoredGeneratedResume } from '../core/storage/db';
 import { useAppStore } from '../store/useAppStore';
+import { AtsScoreRing } from './AtsScoreRing';
+
+const STAGE_CHIPS = [
+  ['match', 'P03 Match'],
+  ['summary', 'P04 Summary'],
+  ['bullets', 'P05 Bullets'],
+  ['validate', '6-Layer Audit'],
+  ['repair', 'Repair'],
+  ['review', 'P08 Review'],
+  ['ats', 'ATS Index'],
+] as const;
 
 export function TailorView() {
   const {
@@ -43,9 +54,7 @@ export function TailorView() {
   const [includeReview, setIncludeReview] = useState(true);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
-  const persistResult = async (
-    result: Awaited<ReturnType<typeof customizeResumePipeline>>
-  ) => {
+  const persistResult = async (result: Awaited<ReturnType<typeof customizeResumePipeline>>) => {
     if (!candidateProfile || !jdProfile) return;
     const now = new Date().toISOString();
     const record: StoredGeneratedResume = {
@@ -74,7 +83,7 @@ export function TailorView() {
     }
     const result = customizeResumeDeterministic(candidateProfile, jdProfile);
     await persistResult(result);
-    setMsg({ kind: 'ok', text: 'Reordered skills and bullets locally (0 API tokens, zero wording changed).' });
+    setMsg({ kind: 'ok', text: 'Reordered verified skills & bullets locally (0 API tokens, zero wording altered).' });
   };
 
   const handleRunAi = async () => {
@@ -91,7 +100,7 @@ export function TailorView() {
     const controller = new AbortController();
     abortRef.current = controller;
     setRunning(true);
-    setProgress({ stage: 'match', message: 'Starting customization pipeline...', pct: 5 });
+    setProgress({ stage: 'match', message: 'Initializing tailoring pipeline...', pct: 5 });
 
     try {
       const result = await customizeResumePipeline({
@@ -107,7 +116,7 @@ export function TailorView() {
       await persistResult(result);
       setMsg({
         kind: 'ok',
-        text: `Tailored via ${activeApi.modelId} (~${result.tokensUsedEst} est. tokens, repairs: ${result.repairCount}, reverted: ${result.revertedPaths.length}).`,
+        text: `Tailored via ${activeApi.modelId} (~${result.tokensUsedEst} est. tokens · repairs: ${result.repairCount} · auto-reverted: ${result.revertedPaths.length}).`,
       });
     } catch (err) {
       setMsg({ kind: 'err', text: (err as Error).message });
@@ -117,15 +126,11 @@ export function TailorView() {
     }
   };
 
-  const handleCancel = () => {
-    abortRef.current?.abort();
-  };
-
   const handleConfirmSkill = async (term: string) => {
     await addVerifiedSkill(term);
     setMsg({
       kind: 'ok',
-      text: `Added "${term}" as a user_verified skill in your master profile. Re-run Tailoring to include it.`,
+      text: `Added "${term}" as user_verified in your master profile. Re-run Tailoring to weave it in.`,
     });
   };
 
@@ -133,180 +138,241 @@ export function TailorView() {
 
   return (
     <div className="space-y-6">
-      <section className="card space-y-4 p-5 md:p-6">
-        <div>
-          <h2 className="text-lg font-semibold text-white">Customize Resume (P03 → P08 Pipeline)</h2>
-          <p className="mt-1 text-sm text-slate-400">
-            Immutable fields (company, title, dates, education, certs) are injected strictly from your master resume. Every rewritten claim passes the 6-layer deterministic validator with automatic repair &amp; revert.
-          </p>
-        </div>
+      {/* Generation Console */}
+      <section className="card relative overflow-hidden p-6 md:p-7">
+        <div
+          className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full blur-3xl opacity-20"
+          style={{ background: 'linear-gradient(135deg, var(--accent-from), var(--accent-to))' }}
+        />
 
-        <div className="grid gap-3 md:grid-cols-3">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs">
-            <div className="text-slate-400">Master Resume</div>
-            <div className="mt-1 font-medium text-white">
-              {candidateProfile ? `${candidateProfile.label} (${candidateProfile.skills.length} skills)` : 'Missing — upload first'}
-            </div>
+        <div className="relative space-y-5">
+          <div>
+            <h2 className="font-display text-xl font-bold md:text-2xl" style={{ color: 'var(--text-primary)' }}>
+              AI Customization Engine
+            </h2>
+            <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
+              Employer names, titles, dates, degrees, and certifications are locked verbatim by code. Every AI rewrite passes a 6-layer deterministic audit with automatic repair &amp; revert.
+            </p>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs">
-            <div className="text-slate-400">Target Job Description</div>
-            <div className="mt-1 font-medium text-white">
-              {jdProfile ? jdProfile.job_title : 'Missing — analyze JD first'}
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs">
-            <div className="text-slate-400">Active Model API</div>
-            <div className="mt-1 font-medium text-white">
-              {activeApi && activeKey ? activeApi.modelId : 'Not unlocked'}
-            </div>
-          </div>
-        </div>
 
-        <label className="flex cursor-pointer items-center gap-2.5 text-xs text-slate-300">
-          <input
-            type="checkbox"
-            className="h-4 w-4 accent-indigo-500"
-            checked={includeReview}
-            onChange={(e) => setIncludeReview(e.target.checked)}
-          />
-          Run optional P08 quality &amp; readability review (extra API call)
-        </label>
+          {/* Readiness Matrix */}
+          <div className="grid gap-3 md:grid-cols-3">
+            {[
+              {
+                label: 'Master Resume',
+                value: candidateProfile ? candidateProfile.label : 'Not uploaded',
+                sub: candidateProfile ? `${candidateProfile.skills.length} verified skills` : 'Go to Resume tab',
+                ok: Boolean(candidateProfile),
+              },
+              {
+                label: 'Target Job Description',
+                value: jdProfile ? jdProfile.job_title : 'Not analyzed',
+                sub: jdProfile ? `${jdProfile.required_skills.length} required · ${jdProfile.preferred_skills.length} preferred` : 'Go to JD tab',
+                ok: Boolean(jdProfile),
+              },
+              {
+                label: 'Model API Key',
+                value: activeApi && activeKey ? activeApi.modelId : 'Not unlocked',
+                sub: activeApi && activeKey ? activeApi.label : 'Optional for Instant Reorder',
+                ok: Boolean(activeApi && activeKey),
+              },
+            ].map((item) => (
+              <div key={item.label} className="card-subtle p-4">
+                <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <span className="font-medium uppercase tracking-wider">{item.label}</span>
+                  <span className={`h-2 w-2 rounded-full ${item.ok ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+                </div>
+                <div className="mt-1.5 truncate text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {item.value}
+                </div>
+                <div className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  {item.sub}
+                </div>
+              </div>
+            ))}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            className="btn-primary"
-            disabled={!ready || running || !activeApi || !activeKey}
-            onClick={() => void handleRunAi()}
-          >
-            {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            Tailor with AI ({activeApi?.modelId ?? 'API'})
-          </button>
-          <button className="btn-secondary" disabled={!ready || running} onClick={() => void handleRunDeterministic()}>
-            <Wand2 className="h-4 w-4" />
-            Instant Reorder (No API)
-          </button>
-          {running && (
-            <button className="btn-secondary border-rose-500/40 text-rose-200" onClick={handleCancel}>
-              <Square className="h-3.5 w-3.5" />
-              Cancel
+          {/* Tactile Toggle */}
+          <div className="flex items-center justify-between gap-4 rounded-xl border px-4 py-3" style={{ background: 'var(--bg-inset)', borderColor: 'var(--border-hairline)' }}>
+            <div>
+              <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>Include P08 Editorial Quality Review</div>
+              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Adds one extra API call for readability, verb repetition &amp; tone tips.</div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={includeReview}
+              data-on={includeReview}
+              className="toggle-track"
+              onClick={() => setIncludeReview((v) => !v)}
+            >
+              <span className="toggle-thumb" />
             </button>
-          )}
-        </div>
-
-        {running && progress && (
-          <div className="space-y-1.5">
-            <div className="flex justify-between text-xs text-indigo-300">
-              <span>{progress.message}</span>
-              <span>{progress.pct}%</span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-              <div
-                className="h-full rounded-full bg-indigo-500 transition-all duration-300"
-                style={{ width: `${progress.pct}%` }}
-              />
-            </div>
           </div>
-        )}
 
-        {msg && (
-          <div
-            className={`rounded-xl border p-3 text-sm ${
-              msg.kind === 'ok'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-                : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
-            }`}
-          >
-            {msg.text}
+          {/* Actions */}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              className="btn-primary"
+              disabled={!ready || running || !activeApi || !activeKey}
+              onClick={() => void handleRunAi()}
+            >
+              {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              Tailor with {activeApi?.modelId ?? 'Model API'}
+            </button>
+            <button className="btn-secondary" disabled={!ready || running} onClick={() => void handleRunDeterministic()}>
+              <Wand2 className="h-4 w-4" />
+              Instant Reorder (Free)
+            </button>
+            {running && (
+              <button className="btn-danger text-xs" onClick={() => abortRef.current?.abort()}>
+                <Square className="h-3.5 w-3.5" />
+                Cancel
+              </button>
+            )}
           </div>
-        )}
-      </section>
 
-      {currentGen && (
-        <section className="card space-y-5 p-5 md:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <ShieldCheck
-                className={`h-5 w-5 ${
-                  currentGen.factReport.status === 'pass'
-                    ? 'text-emerald-400'
-                    : currentGen.factReport.status === 'warning'
-                      ? 'text-amber-400'
-                      : 'text-rose-400'
-                }`}
-              />
-              <div>
-                <h3 className="text-base font-semibold text-white">
-                  Latest Version: {currentGen.jobTitle} ({currentGen.mode.toUpperCase()})
-                </h3>
-                <p className="text-xs text-slate-400">
-                  Fact Check: <strong className="uppercase">{currentGen.factReport.status}</strong> · ATS Indicator:{' '}
-                  <strong>{currentGen.atsReport.overall_score}/100</strong>
-                </p>
+          {/* Multi-Stage Live Visualizer */}
+          {running && progress && (
+            <div className="card-subtle space-y-3 p-4">
+              <div className="flex items-center justify-between text-xs font-semibold" style={{ color: 'var(--accent-text)' }}>
+                <span>{progress.message}</span>
+                <span className="font-mono tabular-nums">{progress.pct}%</span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full" style={{ background: 'var(--border-hairline)' }}>
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${progress.pct}%`,
+                    background: 'linear-gradient(90deg, var(--accent-from), var(--accent-to))',
+                  }}
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {STAGE_CHIPS.map(([id, label]) => (
+                  <span
+                    key={id}
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                      progress.stage === id ? 'pill-accent' : 'pill-neutral opacity-60'
+                    }`}
+                  >
+                    {label}
+                  </span>
+                ))}
               </div>
             </div>
+          )}
+
+          {msg && (
+            <div className={`rounded-xl p-3.5 text-sm ${msg.kind === 'ok' ? 'pill-emerald' : 'pill-amber'}`}>
+              {msg.text}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Latest Result Summary Card */}
+      {currentGen && (
+        <section className="card space-y-6 p-6 md:p-7">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-4">
+              <AtsScoreRing
+                score={currentGen.atsReport.overall_score}
+                size={88}
+                strokeWidth={8}
+                label="ATS"
+              />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-display text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+                    {currentGen.jobTitle}
+                  </h3>
+                  <span className="pill-neutral rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase">
+                    {currentGen.mode}
+                  </span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold uppercase ${
+                      currentGen.factReport.status === 'pass'
+                        ? 'pill-emerald'
+                        : currentGen.factReport.status === 'warning'
+                          ? 'pill-amber'
+                          : 'pill-rose'
+                    }`}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Fact Audit: {currentGen.factReport.status}
+                  </span>
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    {currentGen.revertedPaths.length} auto-reverted
+                  </span>
+                </div>
+              </div>
+            </div>
+
             <button className="btn-primary text-xs" onClick={() => setActiveTab('export')}>
-              Preview, Edit &amp; Export
+              Open Document Studio
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
           {currentGen.revertedPaths.length > 0 && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
-              <div className="flex items-center gap-1.5 font-semibold text-amber-200">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                Auto-Reverted to Original Text ({currentGen.revertedPaths.length})
+            <div className="pill-amber rounded-xl p-4 text-xs">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <AlertTriangle className="h-4 w-4" />
+                Hallucination Protection Triggered ({currentGen.revertedPaths.length} reverted verbatim)
               </div>
-              <p className="mt-1">
-                To prevent unverified claims, these paths reverted verbatim to your original resume: {currentGen.revertedPaths.join(', ')}
+              <p className="mt-1 opacity-90">
+                Unsupported edits reverted to original text: <span className="font-mono">{currentGen.revertedPaths.join(', ')}</span>
               </p>
             </div>
           )}
 
-          {currentGen.factReport.violations.length > 0 ? (
-            <div className="space-y-1.5">
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Validation Notes ({currentGen.factReport.violations.length})
+          {currentGen.factReport.violations.length === 0 ? (
+            <div className="pill-emerald flex items-center gap-2 rounded-xl p-3.5 text-xs font-medium">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              Every generated statement cites verified facts — zero invented skills, numbers, or dates detected.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                Audit Findings ({currentGen.factReport.violations.length})
               </h4>
               {currentGen.factReport.violations.map((v, i) => (
                 <div
                   key={i}
-                  className={`rounded-lg border px-3 py-2 text-xs ${
-                    v.severity === 'critical'
-                      ? 'border-rose-500/30 bg-rose-500/10 text-rose-200'
-                      : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
-                  }`}
+                  className={`rounded-xl p-3 text-xs ${v.severity === 'critical' ? 'pill-rose' : 'pill-amber'}`}
                 >
-                  <strong>{v.code}</strong> ({v.target_path}): {v.message}
+                  <strong className="font-mono">{v.code}</strong> · {v.target_path}: {v.message}
                 </div>
               ))}
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
-              <CheckCircle2 className="h-4 w-4" />
-              All claims cite verified facts — zero hallucinations or drift detected.
             </div>
           )}
 
           {currentGen.customized.missing_skills.length > 0 && (
-            <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Missing Skills (NOT Added Automatically)
+            <div className="card-subtle p-4">
+              <h4 className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                Skill Gaps — Not Added Automatically
               </h4>
-              <div className="mt-2 flex flex-wrap gap-2">
+              <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                Click “I have this” only for genuine skills you want recorded as <code className="text-[11px]">user_verified</code>.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
                 {currentGen.customized.missing_skills.map((ms, i) => (
                   <div
                     key={i}
-                    className="flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-xs text-slate-200"
+                    className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs"
+                    style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
                   >
-                    <span>
-                      {ms.term} <span className="text-slate-500">({ms.requirement_level})</span>
-                    </span>
+                    <span className="font-medium">{ms.term}</span>
+                    <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>({ms.requirement_level})</span>
                     <button
-                      title="Only click if you genuinely possess this skill"
-                      className="inline-flex items-center gap-0.5 rounded-full bg-indigo-600/30 px-2 py-0.5 text-[11px] text-indigo-200 hover:bg-indigo-600/50 cursor-pointer"
+                      className="pill-accent inline-flex cursor-pointer items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold transition hover:brightness-110"
                       onClick={() => void handleConfirmSkill(ms.term)}
                     >
-                      <Plus className="h-3 w-3" />I have this
+                      <Plus className="h-2.5 w-2.5" />
+                      I have this
                     </button>
                   </div>
                 ))}
@@ -316,12 +382,16 @@ export function TailorView() {
 
           {currentGen.qualityNotes.length > 0 && (
             <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Quality &amp; Readability Notes (P08)</h4>
-              <ul className="mt-1.5 space-y-1 text-xs text-slate-300">
+              <h4 className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                Editorial Notes (P08)
+              </h4>
+              <div className="mt-2 grid gap-2 md:grid-cols-2">
                 {currentGen.qualityNotes.map((n, i) => (
-                  <li key={i}>• {n}</li>
+                  <div key={i} className="card-subtle p-3 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    {n}
+                  </div>
                 ))}
-              </ul>
+              </div>
             </div>
           )}
         </section>

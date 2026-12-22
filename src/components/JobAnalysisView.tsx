@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Eye, EyeOff, Loader2, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+  Zap,
+} from 'lucide-react';
 import {
   analyzeJobDescriptionDeterministic,
   evaluateAtsCompatibility,
@@ -10,6 +19,7 @@ import { redactPii } from '../core/privacy/piiRedactor';
 import { buildJdExtractionPrompt, JD_EXTRACTION_JSON_SCHEMA } from '../core/prompts/templates';
 import { JobDescriptionProfileSchema } from '../core/schemas';
 import { useAppStore } from '../store/useAppStore';
+import { AtsScoreRing } from './AtsScoreRing';
 
 export function JobAnalysisView() {
   const {
@@ -23,6 +33,7 @@ export function JobAnalysisView() {
     piiRedactionEnabled,
     setJdRawText,
     setJdAnalysis,
+    setActiveTab,
   } = useAppStore();
 
   const activeApi = apiProfiles.find((p) => p.id === activeApiProfileId) ?? null;
@@ -51,7 +62,7 @@ export function JobAnalysisView() {
     const jd = analyzeJobDescriptionDeterministic(jdRawText);
     const ats = candidateProfile ? evaluateAtsCompatibility(candidateProfile, jd) : null;
     await setJdAnalysis(jdRawText, jd, ats);
-    setMsg({ kind: 'ok', text: 'Instant offline analysis complete (0 API tokens used).' });
+    setMsg({ kind: 'ok', text: 'Instant offline JD intelligence & ATS baseline complete (0 API tokens used).' });
   };
 
   const runAiAnalysis = async () => {
@@ -61,7 +72,7 @@ export function JobAnalysisView() {
       return;
     }
     if (!activeApi || !activeKey) {
-      setMsg({ kind: 'err', text: 'Configure & unlock an active API profile in the API tab first.' });
+      setMsg({ kind: 'err', text: 'Configure & unlock an active API profile in the Model API tab first.' });
       return;
     }
     setLoading(true);
@@ -92,145 +103,212 @@ export function JobAnalysisView() {
 
   return (
     <div className="space-y-6">
-      <section className="card space-y-4 p-5 md:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-semibold text-white">Job Description & ATS Compatibility</h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Analyze required vs preferred skills using <strong>any connected model API</strong> or instant deterministic matching.
-            </p>
-          </div>
-          {jdRawText.trim() && (
-            <span className="rounded-full bg-slate-800 px-3 py-1 font-mono text-xs text-slate-300">
-              ~{tokenEst} est. input tokens
-            </span>
-          )}
-        </div>
-
-        <textarea
-          className="input-field min-h-44 text-sm"
-          placeholder="Paste the target Job Description here..."
-          value={jdRawText}
-          onChange={(e) => setJdRawText(e.target.value)}
-        />
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button className="btn-primary" disabled={loading || !activeApi || !activeKey} onClick={() => void runAiAnalysis()}>
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            Analyze with {activeApi ? activeApi.modelId : 'Model API'}
-          </button>
-          <button className="btn-secondary" onClick={() => void runInstantAnalysis()}>
-            Instant Check (No API Call)
-          </button>
-          {candidateProfile && (
-            <button className="btn-secondary text-xs" onClick={() => setShowRedacted((v) => !v)}>
-              {showRedacted ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-              {showRedacted ? 'Hide' : 'Preview'} PII Redaction
-            </button>
-          )}
-        </div>
-
-        {showRedacted && redactedPreview && (
-          <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 text-xs">
-            <div className="mb-1.5 flex items-center gap-2 font-medium text-indigo-300">
-              <ShieldCheck className="h-4 w-4" />
-              Redacted preview (masked: {redactedPreview.counts.names} name, {redactedPreview.counts.emails} email, {redactedPreview.counts.phones} phone, {redactedPreview.counts.urls} url)
-            </div>
-            <pre className="max-h-40 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-slate-300">
-              {redactedPreview.redactedText.slice(0, 1200)}
-            </pre>
-          </div>
-        )}
-
-        {msg && (
-          <div
-            className={`rounded-xl border p-3 text-sm ${
-              msg.kind === 'ok'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-                : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
-            }`}
-          >
-            {msg.text}
-          </div>
-        )}
-      </section>
-
-      {jdProfile && (
-        <section className="card space-y-4 p-5 md:p-6">
+      <div className="grid gap-6 lg:grid-cols-5">
+        {/* Left: JD Input Studio */}
+        <section className="card space-y-4 p-6 lg:col-span-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-semibold text-white">{jdProfile.job_title}</h3>
-            <span className="rounded-md bg-slate-800 px-2.5 py-1 text-xs capitalize text-slate-300">
-              {jdProfile.seniority}
-              {jdProfile.min_years_experience !== null ? ` · ${jdProfile.min_years_experience}+ yrs` : ''}
-            </span>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
             <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Required Skills ({jdProfile.required_skills.length})
-              </h4>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {jdProfile.required_skills.map((s, i) => (
-                  <span key={i} className="rounded-full border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1 text-xs text-indigo-200">
-                    {s.term}
-                  </span>
-                ))}
-              </div>
+              <h2 className="font-display text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
+                Target Job Description
+              </h2>
+              <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                Separates mandatory vs optional requirements and computes baseline ATS alignment.
+              </p>
             </div>
-            <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Preferred / Optional ({jdProfile.preferred_skills.length})
-              </h4>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {jdProfile.preferred_skills.map((s, i) => (
-                  <span key={i} className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-300">
-                    {s.term}
-                  </span>
-                ))}
-              </div>
-            </div>
+            {jdRawText.trim() && (
+              <span className="pill-neutral rounded-full px-3 py-1 font-mono text-[11px] tabular-nums">
+                ~{tokenEst} tokens
+              </span>
+            )}
           </div>
+
+          <textarea
+            className="input-field min-h-60 text-sm leading-relaxed"
+            placeholder="Paste the full target Job Description (role title, responsibilities, required & preferred skills)..."
+            value={jdRawText}
+            onChange={(e) => setJdRawText(e.target.value)}
+          />
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              className="btn-primary"
+              disabled={loading || !activeApi || !activeKey}
+              onClick={() => void runAiAnalysis()}
+            >
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              AI Analyze ({activeApi ? activeApi.modelId : 'Model API'})
+            </button>
+            <button className="btn-secondary" onClick={() => void runInstantAnalysis()}>
+              <Zap className="h-4 w-4" />
+              Instant Check (Free)
+            </button>
+            {candidateProfile && (
+              <button className="btn-secondary text-xs" onClick={() => setShowRedacted((v) => !v)}>
+                {showRedacted ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                {showRedacted ? 'Hide' : 'Preview'} Redaction
+              </button>
+            )}
+          </div>
+
+          {showRedacted && redactedPreview && (
+            <div className="pill-accent rounded-xl p-3.5 text-xs">
+              <div className="mb-2 flex items-center gap-2 font-semibold">
+                <ShieldCheck className="h-4 w-4" />
+                Masked before API send ({redactedPreview.counts.names} name · {redactedPreview.counts.emails} email · {redactedPreview.counts.phones} phone · {redactedPreview.counts.urls} url)
+              </div>
+              <pre
+                className="max-h-36 overflow-auto whitespace-pre-wrap rounded-lg p-2.5 font-mono text-[11px]"
+                style={{ background: 'var(--bg-inset)', color: 'var(--text-secondary)' }}
+              >
+                {redactedPreview.redactedText.slice(0, 1200)}
+              </pre>
+            </div>
+          )}
+
+          {msg && (
+            <div className={`rounded-xl p-3.5 text-sm ${msg.kind === 'ok' ? 'pill-emerald' : 'pill-amber'}`}>
+              {msg.text}
+            </div>
+          )}
         </section>
-      )}
 
-      {atsReport && (
-        <section className="card space-y-4 p-5 md:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base font-semibold text-white">ATS Compatibility Assessment</h3>
-              <p className="mt-0.5 text-xs text-slate-400">{atsReport.disclaimer}</p>
+        {/* Right: Parsed Intelligence */}
+        <section className="card flex flex-col p-6 lg:col-span-2">
+          <h3 className="font-display text-base font-bold" style={{ color: 'var(--text-primary)' }}>
+            Extracted Requirements
+          </h3>
+
+          {!jdProfile ? (
+            <div className="card-subtle mt-4 flex flex-1 flex-col items-center justify-center p-6 text-center">
+              <Zap className="h-7 w-7 opacity-40" style={{ color: 'var(--text-muted)' }} />
+              <p className="mt-2 text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
+                Awaiting JD Analysis
+              </p>
+              <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                Click AI Analyze or Instant Check to inspect required vs optional skills.
+              </p>
             </div>
-            <div className="flex items-baseline gap-1 rounded-2xl border border-indigo-500/40 bg-indigo-500/10 px-4 py-2">
-              <span className="text-2xl font-bold text-white">{atsReport.overall_score}</span>
-              <span className="text-xs text-indigo-300">/100</span>
+          ) : (
+            <div className="mt-4 flex-1 space-y-5">
+              <div>
+                <div className="font-display text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+                  {jdProfile.job_title}
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <span className="pill-accent rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize">
+                    {jdProfile.seniority}
+                  </span>
+                  {jdProfile.min_years_experience !== null && (
+                    <span className="pill-neutral rounded-full px-2.5 py-0.5 text-[11px] tabular-nums">
+                      {jdProfile.min_years_experience}+ yrs
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <h4 className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                  Mandatory Skills ({jdProfile.required_skills.length})
+                </h4>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {jdProfile.required_skills.map((s, i) => (
+                    <span key={i} className="pill-accent rounded-full px-2.5 py-1 text-xs font-medium">
+                      {s.term}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <h4 className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                  Preferred / Bonus ({jdProfile.preferred_skills.length})
+                </h4>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {jdProfile.preferred_skills.map((s, i) => (
+                    <span key={i} className="pill-neutral rounded-full px-2.5 py-1 text-xs">
+                      {s.term}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {candidateProfile && (
+                <button className="btn-primary mt-auto w-full text-xs" onClick={() => setActiveTab('tailor')}>
+                  Continue to AI Tailor
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Visual ATS Dashboard */}
+      {atsReport && (
+        <section className="card space-y-6 p-6 md:p-7">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-5">
+              <AtsScoreRing
+                score={atsReport.overall_score}
+                size={112}
+                strokeWidth={10}
+                label="ATS Index"
+                sublabel={atsReport.band.replace('_', ' ').toUpperCase()}
+              />
+              <div>
+                <h3 className="font-display text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+                  Compatibility Assessment
+                </h3>
+                <p className="mt-1 max-w-xl text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                  {atsReport.disclaimer}
+                </p>
+              </div>
             </div>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-5">
+          <div className="grid gap-3.5 md:grid-cols-2 lg:grid-cols-5">
             {([
               ['Keyword Relevance', atsReport.categories.keyword_relevance],
               ['Section Structure', atsReport.categories.section_structure],
               ['Skill Coverage', atsReport.categories.skill_coverage],
               ['Readability', atsReport.categories.document_readability],
               ['Completeness', atsReport.categories.content_completeness],
-            ] as const).map(([label, cat]) => (
-              <div key={label} className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-                <div className="text-xs text-slate-400">{label}</div>
-                <div className="mt-1 flex items-baseline justify-between">
-                  <span className="text-lg font-semibold text-white">{cat.score}%</span>
-                  <span className="text-[11px] text-slate-500">w={Math.round(cat.weight * 100)}%</span>
+            ] as const).map(([label, cat]) => {
+              const barColor =
+                cat.score >= 80 ? '#10b981' : cat.score >= 65 ? '#7c6cf8' : cat.score >= 45 ? '#f59e0b' : '#f43f5e';
+              return (
+                <div key={label} className="card-subtle p-4">
+                  <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <span className="font-medium">{label}</span>
+                    <span className="font-mono tabular-nums">{Math.round(cat.weight * 100)}%</span>
+                  </div>
+                  <div className="font-display mt-1.5 text-xl font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                    {cat.score}%
+                  </div>
+                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--border-hairline)' }}>
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{ width: `${cat.score}%`, background: barColor }}
+                    />
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {atsReport.missing_keywords.length > 0 && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
-              <div className="mb-1 flex items-center gap-1.5 font-semibold text-amber-200">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                Missing Skills / Keywords (NOT Added to Resume)
+            <div className="pill-amber rounded-xl p-4 text-xs">
+              <div className="mb-1.5 flex items-center gap-1.5 font-semibold">
+                <AlertTriangle className="h-4 w-4" />
+                Missing Skills / Keywords (Kept Out of Resume Unless Verified)
               </div>
-              <p>{atsReport.missing_keywords.join(', ')}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {atsReport.missing_keywords.map((kw) => (
+                  <span key={kw} className="rounded-full px-2.5 py-0.5 font-medium" style={{ background: 'rgba(245, 158, 11, 0.16)' }}>
+                    {kw}
+                  </span>
+                ))}
+              </div>
             </div>
           )}
         </section>
